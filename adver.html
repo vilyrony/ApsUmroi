@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>School Announcements</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: #f8fafc;
+    }
+
+    .scroll-ad-section {
+      max-width: 950px;
+      margin: 40px auto;
+      padding: 20px;
+    }
+
+    .scroll-ad-box {
+      background: white;
+      border-radius: 16px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+      overflow: hidden;
+      border: 2px solid #1e40af;
+    }
+
+    .scroll-ad-header {
+      background: #1e40af;
+      color: white;
+      padding: 18px 25px;
+      font-size: 1.45rem;
+      font-weight: 700;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .scroll-ad-container {
+      height: 420px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .scroll-ad-content {
+      position: absolute;
+      width: 100%;
+      animation: scrollUp 28s linear infinite;
+    }
+
+    .scroll-ad-content:hover {
+      animation-play-state: paused;
+    }
+
+    .ad-item {
+      padding: 22px 25px;
+      border-bottom: 1px solid #e2e8f0;
+    }
+
+    .ad-item:last-child { border-bottom: none; }
+    .ad-item:hover { background: #f0f7ff; }
+
+    .ad-date {
+      display: inline-block;
+      background: #dbeafe;
+      color: #1e40af;
+      font-size: 0.85rem;
+      padding: 5px 14px;
+      border-radius: 20px;
+      margin-bottom: 10px;
+      font-weight: 600;
+    }
+
+    .ad-item h3 {
+      color: #1e3a8a;
+      font-size: 1.28rem;
+      margin-bottom: 8px;
+    }
+
+    .ad-item p {
+      color: #475569;
+      line-height: 1.65;
+      font-size: 1.02rem;
+    }
+
+    .view-all-btn {
+      background: #1e40af;
+      color: white;
+      padding: 12px 28px;
+      border-radius: 50px;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 1.05rem;
+    }
+
+    .view-all-btn:hover {
+      background: #1e3a8a;
+      transform: translateY(-2px);
+    }
+
+    .loading, .error {
+      text-align: center;
+      padding: 60px 20px;
+      color: #64748b;
+    }
+
+    .error { color: #e11d48; }
+
+    @keyframes scrollUp {
+      0% { transform: translateY(0); }
+      100% { transform: translateY(-50%); }
+    }
+  </style>
+</head>
+<body>
+
+  <section class="scroll-ad-section">
+    <div class="scroll-ad-box">
+      <div class="scroll-ad-header">
+        📢 School Announcements & Highlights
+        <a href="all-news.html" class="view-all-btn">View All News</a>
+      </div>
+
+      <div class="scroll-ad-container">
+        <div id="scroll-content" class="scroll-ad-content">
+          <div class="loading">Loading announcements...</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    // Your Published CSV Link
+    const CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRUmLDRie-BOe8fZb1nDbvM2XG45A2rtPhDyMQl0AT3A682zLqeK9aLeoFM5R4y6Z7MRd3SLytmAQWO/pub?gid=0&single=true&output=csv";
+
+    async function loadAnnouncements() {
+      const contentDiv = document.getElementById('scroll-content');
+
+      try {
+        const response = await fetch(CSV_URL);
+        if (!response.ok) throw new Error("Failed to fetch CSV");
+
+        const text = await response.text();
+        const rows = text.trim().split('\n').slice(1); // skip header row
+
+        let announcements = [];
+
+        rows.forEach(row => {
+          const cols = row.split(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/);
+          if (cols.length >= 3) {
+            announcements.push({
+              date: cols[0].trim().replace(/^"|"$/g, ''),
+              title: cols[1].trim().replace(/^"|"$/g, ''),
+              description: cols[2].trim().replace(/^"|"$/g, '')
+            });
+          }
+        });
+
+        // Take latest 8 for scrolling box
+        announcements = announcements.slice(0, 8);
+
+        if (announcements.length === 0) {
+          contentDiv.innerHTML = `<div class="loading">No announcements yet. Please add data in your Google Sheet.</div>`;
+          return;
+        }
+
+        // Build HTML (duplicate for seamless infinite scroll)
+        let html = '';
+        for (let i = 0; i < 2; i++) {
+          announcements.forEach(ad => {
+            html += `
+              <div class="ad-item">
+                <div class="ad-date">${ad.date}</div>
+                <h3>${ad.title}</h3>
+                <p>${ad.description}</p>
+              </div>`;
+          });
+        }
+
+        contentDiv.innerHTML = html;
+
+      } catch (error) {
+        console.error(error);
+        contentDiv.innerHTML = `
+          <div class="error">
+            <strong>Failed to load announcements</strong><br><br>
+            Please make sure you have completed "Publish to the web" as CSV.<br><br>
+            Try hard refresh: <strong>Ctrl + Shift + R</strong>
+          </div>`;
+      }
+    }
+
+    // Load on page open
+    window.onload = loadAnnouncements;
+
+    // Auto refresh every 2 minutes
+    setInterval(loadAnnouncements, 120000);
+  </script>
+
+</body>
+</html>

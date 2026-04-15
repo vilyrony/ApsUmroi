@@ -1,0 +1,245 @@
+﻿STEP 1: Create Your Google Sheet (Database)
+    1. Open Google Sheets → Click Blank to create a new spreadsheet.
+    2. Rename the spreadsheet to “School Ads Database”.
+    3. In Sheet1, put these exact column headers in Row 1:
+Title	Description	Date	Category	PostedBy
+    4. Start adding your school ads from Row 2 onwards.
+Example:
+        ◦ Title: Annual Sports Day 2026 
+        ◦ Description: All students are invited to participate in the biggest sports event of the year. Registration starts from 15th April. 
+        ◦ Date: 2026-04-25 (or just type the date) 
+        ◦ Category: Event 
+        ◦ PostedBy: Principal Office 
+       To upload a new advertisement → Just add a new row at the bottom and save. That’s it!
+STEP 2: Connect the Sheet to the Website (One-time 2-minute setup)
+    1. In your Google Sheet, go to Extensions → Apps Script. 
+    2. Delete everything in the code editor and paste this exact code:
+function doGet() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Sheet1");
+  const data = sheet.getDataRange().getValues();
+  
+  const ads = data.slice(1).map((row, index) => ({
+    id: index + 1,
+    title: row[0] || "Untitled Ad",
+    description: row[1] || "",
+    date: row[2] ? (row[2] instanceof Date ? row[2].toLocaleDateString('en-IN') : row[2]) : "No date",
+    category: row[3] || "General",
+    postedBy: row[4] || "School"
+  })).filter(ad => ad.title !== "Untitled Ad");   // remove empty rows
+
+  return ContentService
+    .createTextOutput(JSON.stringify(ads))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+
+    3. Click the disk icon (Save) → Name the project “School Ads API”.
+    4. Click Deploy → New deployment.
+    5. Click the gear icon next to “Type” and select Web app.
+    6. Set these options:
+        ◦ Execute as: Me (your Gmail) 
+        ◦ Who has access: Anyone 
+    7. Click Deploy → Copy the Web app URL (it looks like https://script.google.com/macros/s/AKfyc.../exec).
+       Test it: Paste that URL in a new browser tab. You should see [] or your ads in JSON format. Done!
+STEP 3: Create the Live Advertisement Board (The Website Page)
+    1. Copy all the code below. 
+    2. Paste it into a new file and save it as school-ad-board.html. 
+    3. In the code, find this line:
+       JavaScript
+       const SHEET_API_URL = "PASTE_YOUR_WEB_APP_URL_HERE";
+       Replace it with the Web app URL you copied in Step 2. 
+HTML
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>School Advertisement Board</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap');
+    :root { --primary: #2563eb; }
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body { font-family: 'Inter', sans-serif; background: linear-gradient(135deg, #f0f9ff, #e0f2fe); padding: 40px 20px; min-height:100vh; }
+    .ad-box { max-width: 1100px; margin: auto; background: white; border-radius: 20px; box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.15); overflow: hidden; border: 1px solid #e2e8f0; }
+    .header { background: linear-gradient(90deg, #2563eb, #3b82f6); color: white; padding: 28px 32px; display:flex; align-items:center; justify-content:space-between; }
+    .header h1 { font-size: 28px; display:flex; align-items:center; gap:12px; }
+    .controls { padding: 20px 32px; border-bottom: 1px solid #e2e8f0; display:flex; flex-wrap:wrap; gap:12px; align-items:center; background:#f8fafc; }
+    .search { flex:1; min-width:280px; position:relative; }
+    .search input { width:100%; padding:14px 20px 14px 50px; border:2px solid #e2e8f0; border-radius:9999px; font-size:16px; outline:none; }
+    .search::before { content:"🔎"; position:absolute; left:22px; top:50%; transform:translateY(-50%); font-size:20px; }
+    .filter { padding:10px 20px; border:2px solid #e2e8f0; border-radius:9999px; background:white; cursor:pointer; }
+    .filter.active { background:#2563eb; color:white; border-color:#2563eb; }
+    .content { padding:32px; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); gap:24px; }
+    .card { border:2px solid #f1f5f9; border-radius:16px; padding:24px; transition:all 0.3s; cursor:pointer; }
+    .card:hover { border-color:#2563eb; transform:translateY(-6px); box-shadow:0 20px 25px -5px rgb(0 0 0 / 0.1); }
+    .card-header { display:flex; justify-content:space-between; margin-bottom:12px; }
+    .category { padding:4px 14px; border-radius:9999px; font-size:13px; font-weight:600; }
+    .title { font-size:22px; font-weight:600; margin-bottom:8px; }
+    .date { color:#64748b; font-size:14px; }
+    .desc { color:#475569; line-height:1.5; display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden; }
+    .modal { display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(15,23,42,0.8); align-items:center; justify-content:center; z-index:9999; }
+    .modal-content { background:white; width:90%; max-width:600px; border-radius:20px; padding:32px; max-height:90vh; overflow-y:auto; }
+    .no-results { grid-column:1/-1; text-align:center; padding:60px 20px; color:#64748b; font-size:18px; }
+  </style>
+</head>
+<body>
+
+  <div class="ad-box">
+    <div class="header">
+      <h1>📢 School Advertisement Board</h1>
+      <div id="count" style="background:rgba(255,255,255,0.25); padding:6px 16px; border-radius:9999px; font-size:14px;">Loading...</div>
+    </div>
+
+    <div class="controls">
+      <div class="search">
+        <input type="text" id="searchInput" placeholder="Search advertisements...">
+      </div>
+      <button class="filter active" data-filter="all">All</button>
+      <button class="filter" data-filter="Event">Event</button>
+      <button class="filter" data-filter="Notice">Notice</button>
+      <button class="filter" data-filter="Opportunity">Opportunity</button>
+      <button class="filter" data-filter="General">General</button>
+    </div>
+
+    <div class="content">
+      <div class="grid" id="grid"></div>
+    </div>
+  </div>
+
+  <!-- Modal -->
+  <div class="modal" id="modal">
+    <div class="modal-content">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
+        <h2 id="modalTitle" style="font-size:26px;"></h2>
+        <button onclick="closeModal()" style="font-size:30px; background:none; border:none; cursor:pointer;">×</button>
+      </div>
+      <p id="modalDate" style="color:#64748b; margin-bottom:16px;"></p>
+      <p id="modalPosted" style="color:#64748b; margin-bottom:20px;"></p>
+      <div id="modalDesc" style="line-height:1.7; font-size:16px; color:#334155;"></div>
+      <button onclick="closeModal()" style="margin-top:30px; width:100%; padding:16px; background:#e2e8f0; border:none; border-radius:9999px; font-weight:600;">Close</button>
+    </div>
+  </div>
+
+  <script>
+    const SHEET_API_URL = "PASTE_YOUR_WEB_APP_URL_HERE";   // ←←← CHANGE THIS LINE
+
+    let database = [];
+
+    async function loadAds() {
+      try {
+        const res = await fetch(SHEET_API_URL);
+        database = await res.json();
+        
+        // Sort latest first (by date if possible)
+        database.sort((a, b) => new Date(b.date) - new Date(a.date));
+        
+        renderAds(database);
+      } catch(e) {
+        document.getElementById("grid").innerHTML = `<div class="no-results">Cannot load ads right now.<br>Please check the Web App URL.</div>`;
+      }
+    }
+
+    function renderAds(ads) {
+      const container = document.getElementById("grid");
+      container.innerHTML = "";
+
+      if (ads.length === 0) {
+        container.innerHTML = `<div class="no-results">No advertisements found</div>`;
+        document.getElementById("count").textContent = "0 ads";
+        return;
+      }
+
+      ads.forEach(ad => {
+        const card = document.createElement("div");
+        card.className = "card";
+        card.innerHTML = `
+          <div class="card-header">
+            <span class="category" style="background:#dbeafe; color:#1e40af;">${ad.category}</span>
+          </div>
+          <div class="title">${ad.title}</div>
+          <div class="date">📅 ${ad.date}</div>
+          <div class="desc">${ad.description.substring(0, 140)}${ad.description.length > 140 ? '...' : ''}</div>
+        `;
+        card.onclick = () => showModal(ad);
+        container.appendChild(card);
+      });
+
+      document.getElementById("count").textContent = `${ads.length} advertisements`;
+    }
+
+    function showModal(ad) {
+      document.getElementById("modalTitle").textContent = ad.title;
+      document.getElementById("modalDate").innerHTML = `📅 <strong>${ad.date}</strong>`;
+      document.getElementById("modalPosted").innerHTML = `Posted by: <strong>${ad.postedBy}</strong>`;
+      document.getElementById("modalDesc").innerHTML = `<p>${ad.description}</p>`;
+      document.getElementById("modal").style.display = "flex";
+    }
+
+    function closeModal() {
+      document.getElementById("modal").style.display = "none";
+    }
+
+    // Search + Filter
+    function filterAds() {
+      const term = document.getElementById("searchInput").value.toLowerCase();
+      const active = document.querySelector(".filter.active").dataset.filter;
+
+      let filtered = database;
+
+      if (term) {
+        filtered = filtered.filter(ad =>
+          ad.title.toLowerCase().includes(term) || ad.description.toLowerCase().includes(term)
+        );
+      }
+
+      if (active !== "all") {
+        filtered = filtered.filter(ad => ad.category.toLowerCase() === active.toLowerCase());
+      }
+
+      renderAds(filtered);
+    }
+
+    // Initialize
+    window.onload = () => {
+      loadAds();
+
+      document.getElementById("searchInput").addEventListener("input", filterAds);
+
+      document.querySelectorAll(".filter").forEach(btn => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".filter").forEach(b => b.classList.remove("active"));
+          btn.classList.add("active");
+          filterAds();
+        });
+      });
+
+      // Auto-refresh every 60 seconds (optional)
+      setInterval(() => loadAds(), 60000);
+    };
+  </script>
+</body>
+</html>
+
+STEP 4: How to Make It Live on Your School Website
+Easiest ways:
+    1. Quick test: Double-click the school-ad-board.html file → opens in browser. 
+    2. For school website:
+        ◦ Upload the .html file to your school’s website hosting (ask your school IT person). 
+        ◦ Or create a free GitHub account → new repository → upload the file → enable GitHub Pages (I can give exact steps if you want). 
+STEP 5: How YOU Upload New Advertisements (Super Simple)
+    1. Open your School Ads Database Google Sheet. 
+    2. Add a new row at the bottom. 
+    3. Fill Title, Description, Date, Category. 
+    4. Save the sheet. 
+    5. Go to the advertisement board page → press F5 (refresh). 
+    6. New ad appears instantly! 🎉 
+That’s all.
+You now have a professional live advertisement board for the school.
+Just add rows in the Google Sheet and it updates automatically.
+If you want:
+    • Auto-refresh without pressing F5 
+    • Image support for ads 
+    • Dark mode 
+    • Or anything else
+
